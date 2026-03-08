@@ -1,0 +1,17 @@
+# Dependencies for LlamaCPP-based inference service
+# Note: llama-cpp-python requires compilation. Install with:
+# pip install llama-cpp-python --no-cache-dir
+
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+python-dotenv==1.0.0
+
+# LlamaCPP with CUDA support
+# For CPU only: pip install llama-cpp-python
+# For CUDA 11: CMAKE_ARGS="-DLLAMA_CUDA=on" pip install llama-cpp-python --no-cache-dir
+# For CUDA 12: CMAKE_ARGS="-DLLAMA_CUDA=on" pip install llama-cpp-python --no-cache-dir
+llama-cpp-python==0.2.45
+
+# Optional utilities
+aiofiles==23.2.1

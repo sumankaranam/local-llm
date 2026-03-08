@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local LLM Inference - GPU Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 1024px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 28px;
+            grid-column: 1 / -1;
+        }
+
+        h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 20px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        /* GPU Stats Section */
+        .gpu-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        .stat-unit {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        /* Progress bars */
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+
+        /* Input Section */
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #333;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        input[type="text"],
+        textarea,
+        select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus,
+        textarea:focus,
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .slider-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .slider-value {
+            font-size: 12px;
+            color: #667eea;
+            font-weight: bold;
+            margin-top: 3px;
+        }
+
+        /* Buttons */
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-generate {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            grid-column: 1 / -1;
+        }
+
+        .btn-generate:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-generate:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-refresh {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-refresh:hover:not(:disabled) {
+            background: #e0e0e0;
+        }
+
+        .btn-clear {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background: #ee5a52;
+        }
+
+        /* Output Section */
+        .output-section {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            border-left: 4px solid #667eea;
+        }
+
+        .output-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        #output {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 12px;
+            min-height: 150px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #333;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        #output:empty::before {
+            content: "Generated text will appear here...";
+            color: #999;
+        }
+
+        /* Status and Loading */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            background: #f0f0f0;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #999;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.healthy {
+            background: #4caf50;
+        }
+
+        .status-dot.error {
+            background: #ff6b6b;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #667eea;
+            border-top: 2px solid transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Response Info */
+        .response-info {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+            padding: 10px;
+            background: #f0f0f0;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .info-item {
+            text-align: center;
+        }
+
+        .info-label {
+            color: #666;
+            text-transform: uppercase;
+            font-weight: 600;
+            font-size: 10px;
+        }
+
+        .info-value {
+            color: #333;
+            font-weight: bold;
+            margin-top: 3px;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .tab-btn {
+            padding: 10px 15px;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            color: #666;
+            font-weight: 600;
+            transition: all 0.3s;
+            margin-bottom: -2px;
+        }
+
+        .tab-btn:hover {
+            color: #667eea;
+        }
+
+        .tab-btn.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Error message */
+        .error-message {
+            background: #ffebee;
+            border-left: 4px solid #ff6b6b;
+            color: #c62828;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        /* Success message */
+        .success-message {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            color: #2e7d32;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        /* Footer */
+        footer {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: white;
+            margin-top: 20px;
+            font-size: 12px;
+        }
+
+        /* Grid for endpoints */
+        .endpoint-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .endpoint-btn {
+            padding: 10px;
+            background: white;
+            border: 2px solid #667eea;
+            border-radius: 6px;
+            color: #667eea;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+
+        .endpoint-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .endpoint-btn.active {
+            background: #667eea;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Local LLM Inference - GPU Assistant</h1>
+
+        <!-- GPU Stats Card -->
+        <div class="card">
+            <h2>📊 GPU Statistics</h2>
+            <div class="gpu-stats" id="gpuStats">
+                <div class="stat-item">
+                    <div class="stat-label">GPU Utilization</div>
+                    <div class="stat-value"><span id="gpuUtil">0</span><span class="stat-unit">%</span></div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="gpuUtilBar" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">GPU Memory</div>
+                    <div class="stat-value"><span id="gpuMem">0</span><span class="stat-unit">MB</span></div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="gpuMemBar" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Temperature</div>
+                    <div class="stat-value"><span id="gpuTemp">0</span><span class="stat-unit">°C</span></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Power Usage</div>
+                    <div class="stat-value"><span id="gpuPower">0</span><span class="stat-unit">W</span></div>
+                </div>
+            </div>
+            <div class="status-bar">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Connecting...</span>
+                <button class="btn-refresh" onclick="refreshGPUStats()" style="margin-left: auto; padding: 5px 15px; font-size: 12px;">Refresh</button>
+            </div>
+        </div>
+
+        <!-- Inference Card -->
+        <div class="card">
+            <h2>💬 Text Generation</h2>
+            
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('generate', this)">Generate</button>
+                <button class="tab-btn" onclick="switchTab('analyze', this)">Analyze Code</button>
+                <button class="tab-btn" onclick="switchTab('summarize', this)">Summarize</button>
+            </div>
+
+            <!-- Generate Tab -->
+            <div id="generate" class="tab-content active">
+                <div class="input-group">
+                    <label for="prompt">Prompt</label>
+                    <textarea id="prompt" placeholder="Enter your prompt here... e.g., 'What is machine learning?'"></textarea>
+                </div>
+
+                <div class="slider-group">
+                    <div class="input-group">
+                        <label>Max Tokens: <span id="maxTokensValue">256</span></label>
+                        <input type="range" id="maxTokens" min="10" max="2048" value="256" oninput="updateSlider(this)">
+                    </div>
+                    <div class="input-group">
+                        <label>Temperature: <span id="tempValue">0.7</span></label>
+                        <input type="range" id="temperature" min="0" max="2" step="0.1" value="0.7" oninput="updateSlider(this)">
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn-generate" onclick="generateText()">Generate</button>
+                    <button class="btn-clear" onclick="clearOutput()">Clear</button>
+                </div>
+            </div>
+
+            <!-- Analyze Code Tab -->
+            <div id="analyze" class="tab-content">
+                <div class="input-group">
+                    <label for="code">Code</label>
+                    <textarea id="code" placeholder="Paste your code here..."></textarea>
+                </div>
+
+                <div class="input-group">
+                    <label for="codeQuestion">Question</label>
+                    <input type="text" id="codeQuestion" placeholder="e.g., 'What does this do?' or 'Suggest improvements'">
+                </div>
+
+                <div class="input-group">
+                    <label for="language">Language</label>
+                    <select id="language">
+                        <option value="python">Python</option>
+                        <option value="javascript">JavaScript</option>
+                        <option value="java">Java</option>
+                        <option value="cpp">C++</option>
+                        <option value="sql">SQL</option>
+                    </select>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn-generate" onclick="analyzeCode()">Analyze</button>
+                    <button class="btn-clear" onclick="clearOutput()">Clear</button>
+                </div>
+            </div>
+
+            <!-- Summarize Tab -->
+            <div id="summarize" class="tab-content">
+                <div class="input-group">
+                    <label for="textToSummarize">Text to Summarize</label>
+                    <textarea id="textToSummarize" placeholder="Paste your text here..."></textarea>
+                </div>
+
+                <div class="slider-group">
+                    <div class="input-group">
+                        <label>Max Length: <span id="maxLengthValue">300</span></label>
+                        <input type="range" id="maxLength" min="50" max="2048" value="300" oninput="updateSlider(this)">
+                    </div>
+                    <div class="input-group">
+                        <label for="summaryStyle">Style</label>
+                        <select id="summaryStyle">
+                            <option value="concise">Concise</option>
+                            <option value="detailed">Detailed</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn-generate" onclick="summarizeText()">Summarize</button>
+                    <button class="btn-clear" onclick="clearOutput()">Clear</button>
+                </div>
+            </div>
+
+            <div class="output-section">
+                <div class="output-label">Response</div>
+                <div id="output"></div>
+                <div id="responseInfo" style="display: none;" class="response-info">
+                    <div class="info-item">
+                        <div class="info-label">Tokens</div>
+                        <div class="info-value" id="tokensGenerated">0</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Time</div>
+                        <div class="info-value" id="inferenceTime">0ms</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Speed</div>
+                        <div class="info-value" id="inferenceSpeed">0 t/s</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>🚀 Local LLM Inference System • Llama 3.1 • RTX 4050 • <span id="footerStatus">Connecting...</span></p>
+        </footer>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8000';
+        let isGenerating = false;
+
+        // Initialize
+        window.addEventListener('load', () => {
+            refreshGPUStats();
+            checkAPIHealth();
+            setInterval(refreshGPUStats, 2000);
+            setInterval(checkAPIHealth, 5000);
+        });
+
+        // Update slider display
+        function updateSlider(element) {
+            const labelId = element.id + 'Value';
+            const label = document.getElementById(labelId);
+            if (element.id === 'temperature') {
+                label.textContent = parseFloat(element.value).toFixed(1);
+            } else {
+                label.textContent = element.value;
+            }
+        }
+
+        // Tab switching
+        function switchTab(tabName, button) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            // Show selected tab
+            document.getElementById(tabName).classList.add('active');
+            button.classList.add('active');
+        }
+
+        // Refresh GPU Stats
+        async function refreshGPUStats() {
+            try {
+                const response = await fetch(`${API_URL}/health`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateStatusIndicator(true);
+                } else {
+                    updateStatusIndicator(false);
+                }
+            } catch (error) {
+                updateStatusIndicator(false);
+            }
+
+            // Fetch GPU stats from backend (you'll need to add this endpoint)
+            try {
+                // For now, we'll simulate the stats
+                // In production, add this to your FastAPI backend
+                const stats = await fetchGPUStats();
+                if (stats) {
+                    document.getElementById('gpuUtil').textContent = stats.gpu_util.toFixed(1);
+                    document.getElementById('gpuUtilBar').style.width = stats.gpu_util + '%';
+                    
+                    document.getElementById('gpuMem').textContent = stats.mem_used.toFixed(0);
+                    document.getElementById('gpuMemBar').style.width = (stats.mem_used / stats.mem_total * 100) + '%';
+                    
+                    document.getElementById('gpuTemp').textContent = stats.temp;
+                    document.getElementById('gpuPower').textContent = stats.power;
+                }
+            } catch (error) {
+                console.log('GPU stats not available');
+            }
+        }
+
+        // Fetch GPU stats (would need backend endpoint)
+        async function fetchGPUStats() {
+            try {
+                // Check if backend has GPU stats endpoint
+                const response = await fetch(`${API_URL}/gpu-stats`);
+                if (response.ok) {
+                    return await response.json();
+                }
+            } catch (error) {
+                // Fallback: return simulated stats for demo
+                return {
+                    gpu_util: Math.random() * 30,
+                    mem_used: 5000 + Math.random() * 500,
+                    mem_total: 6141,
+                    temp: 45 + Math.random() * 10,
+                    power: 20 + Math.random() * 30
+                };
+            }
+        }
+
+        // Check API Health
+        async function checkAPIHealth() {
+            try {
+                const response = await fetch(`${API_URL}/health`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateStatusIndicator(true);
+                    document.getElementById('footerStatus').textContent = `✓ ${data.model || 'Llama 3.1'}`;
+                } else {
+                    updateStatusIndicator(false);
+                }
+            } catch (error) {
+                updateStatusIndicator(false);
+                document.getElementById('footerStatus').textContent = '✗ API Offline';
+            }
+        }
+
+        // Update status indicator
+        function updateStatusIndicator(isHealthy) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            
+            if (isHealthy) {
+                dot.classList.add('healthy');
+                dot.classList.remove('error');
+                text.textContent = '✓ Connected';
+            } else {
+                dot.classList.add('error');
+                dot.classList.remove('healthy');
+                text.textContent = '✗ Disconnected';
+            }
+        }
+
+        // Generate Text
+        async function generateText() {
+            const prompt = document.getElementById('prompt').value;
+            if (!prompt.trim()) {
+                showError('Please enter a prompt');
+                return;
+            }
+
+            const maxTokens = parseInt(document.getElementById('maxTokens').value);
+            const temperature = parseFloat(document.getElementById('temperature').value);
+
+            await callAPI('/generate', {
+                prompt,
+                max_tokens: maxTokens,
+                temperature,
+                top_p: 0.95,
+                top_k: 40
+            });
+        }
+
+        // Analyze Code
+        async function analyzeCode() {
+            const code = document.getElementById('code').value;
+            const question = document.getElementById('codeQuestion').value;
+            const language = document.getElementById('language').value;
+
+            if (!code.trim() || !question.trim()) {
+                showError('Please enter code and a question');
+                return;
+            }
+
+            await callAPI('/analyze', {
+                code,
+                question,
+                language
+            });
+        }
+
+        // Summarize Text
+        async function summarizeText() {
+            const text = document.getElementById('textToSummarize').value;
+            const maxLength = parseInt(document.getElementById('maxLength').value);
+            const style = document.getElementById('summaryStyle').value;
+
+            if (!text.trim()) {
+                showError('Please enter text to summarize');
+                return;
+            }
+
+            await callAPI('/summarize', {
+                text,
+                max_length: maxLength,
+                style
+            });
+        }
+
+        // Call API
+        async function callAPI(endpoint, payload) {
+            if (isGenerating) return;
+            isGenerating = true;
+
+            const outputDiv = document.getElementById('output');
+            const responseInfo = document.getElementById('responseInfo');
+            const btn = event.target;
+            btn.disabled = true;
+
+            try {
+                const spinnerHTML = '<span class="loading-spinner"></span>Generating...';
+                outputDiv.innerHTML = spinnerHTML;
+
+                const response = await fetch(`${API_URL}${endpoint}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                // Display output
+                let result = '';
+                if (data.generated_text) {
+                    result = data.generated_text;
+                } else if (data.analysis) {
+                    result = data.analysis;
+                } else if (data.summary) {
+                    result = data.summary;
+                }
+
+                outputDiv.textContent = result;
+                responseInfo.style.display = 'grid';
+
+                // Show response info
+                if (data.tokens_generated) {
+                    document.getElementById('tokensGenerated').textContent = data.tokens_generated;
+                }
+                if (data.inference_time_ms) {
+                    const timeMs = data.inference_time_ms;
+                    document.getElementById('inferenceTime').textContent = timeMs + 'ms';
+                    
+                    const tokensPerSec = (data.tokens_generated / (timeMs / 1000)).toFixed(1);
+                    document.getElementById('inferenceSpeed').textContent = tokensPerSec + ' t/s';
+                }
+
+                showSuccess('Generation completed!');
+                refreshGPUStats();
+
+            } catch (error) {
+                showError(`Error: ${error.message}`);
+                outputDiv.innerHTML = '';
+                responseInfo.style.display = 'none';
+            } finally {
+                btn.disabled = false;
+                isGenerating = false;
+            }
+        }
+
+        // Clear output
+        function clearOutput() {
+            document.getElementById('output').innerHTML = '';
+            document.getElementById('responseInfo').style.display = 'none';
+            document.getElementById('prompt').value = '';
+            document.getElementById('code').value = '';
+            document.getElementById('codeQuestion').value = '';
+            document.getElementById('textToSummarize').value = '';
+        }
+
+        // Show error message
+        function showError(message) {
+            const output = document.getElementById('output');
+            output.innerHTML = `<div class="error-message">❌ ${message}</div>`;
+        }
+
+        // Show success message
+        function showSuccess(message) {
+            // You can create a toast notification here
+            console.log('✓', message);
+        }
+    </script>
+</body>
+</html>
